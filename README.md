@@ -122,7 +122,7 @@ The middleware looks up `request.client.host`, which Uvicorn fills from `X-Forwa
 uvicorn main:app --forwarded-allow-ips="10.0.0.0/8"   # or the FORWARDED_ALLOW_IPS variable
 ```
 
-Uvicorn then takes the last address in `X-Forwarded-For` that isn't on that list. Too short a list, and every visitor looks like your proxy, so the country is unknown or wrong. `*` trusts every sender and takes the first address, which a visitor can write (unless your proxy replaces the header), so they can get past your rules. With no proxy, leave the setting alone. Other servers have their own settings.
+Uvicorn then takes the last address in `X-Forwarded-For` that isn't on that list. Too short a list, and every visitor looks like your proxy: they all get no country, or the proxy's country, and no error says so. `*` trusts every sender and takes the first address, which a visitor can write (unless your proxy replaces the header), so they can get past your rules. With no proxy, leave the setting alone. Other servers have their own settings.
 
 On a host that puts the address in its own header, pass `get_ip`:
 
