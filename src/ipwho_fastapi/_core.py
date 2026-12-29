@@ -132,19 +132,20 @@ def https_transport(url, headers, timeout):
     connection = connection_class(parts.hostname, parts.port, timeout=timeout)
     try:
         connection.request("GET", f"{parts.path}?{parts.query}", headers=headers)
-        response = connection.getresponse()
-        chunks, size = [], 0
-        while True:
-            if time.monotonic() > deadline:
-                raise TimeoutError("timed out")
-            chunk = response.read1(65536)
-            if not chunk:
-                break
-            size += len(chunk)
-            if size > _MAX_BODY:
-                raise ValueError("reply too large")
-            chunks.append(chunk)
-        return response.status, b"".join(chunks)
+        # The response holds the socket, so it has to be closed as well.
+        with connection.getresponse() as response:
+            chunks, size = [], 0
+            while True:
+                if time.monotonic() > deadline:
+                    raise TimeoutError("timed out")
+                chunk = response.read1(65536)
+                if not chunk:
+                    break
+                size += len(chunk)
+                if size > _MAX_BODY:
+                    raise ValueError("reply too large")
+                chunks.append(chunk)
+            return response.status, b"".join(chunks)
     finally:
         connection.close()
 
