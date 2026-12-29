@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ipwho-fastapi"
+dynamic = ["version"]
+description = "IP geolocation middleware for FastAPI, using the IPWho.org IP geolocation API (https://www.ipwho.org): the visitor's country, currency, time zone and VPN/Tor flags on each request, with country block and allow lists."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [{ name = "Lavrox" }]
+keywords = [
+    "fastapi", "asgi", "middleware", "geoip", "ip-geolocation", "geolocation", "country-blocking",
+    "geoblocking", "vpn-detection", "currency", "timezone", "ipwho", "lavrox",
+]
+classifiers = [
+    "Framework :: FastAPI",
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
+# Starlette before 1.0.1 builds request.url from the Host header unchecked (GHSA-86qp-5c8j-p5mr);
+# FastAPI 0.133 is the first that accepts a fixed one.
+dependencies = ["fastapi>=0.133", "starlette>=1.0.1"]
+
+[project.urls]
+Homepage = "https://www.ipwho.org"
+Documentation = "https://www.ipwho.org/docs"
+Source = "https://github.com/lavrox/ipwho-integration-fastapi"
+Issues = "https://github.com/lavrox/ipwho-integration-fastapi/issues"
+
+[tool.hatch.version]
+path = "src/ipwho_fastapi/_version.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "example", "LICENSE", "README.md"]
