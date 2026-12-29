@@ -17,7 +17,8 @@ from fastapi.responses import PlainTextResponse
 from ipwho_fastapi import IPWhoDep, IPWhoMiddleware, allow_countries, block_countries
 
 app = FastAPI()
-app.add_middleware(IPWhoMiddleware, skip=lambda connection: connection.url.path == "/favicon.ico")
+# The path comes from the scope: connection.url is built partly from the Host header.
+app.add_middleware(IPWhoMiddleware, skip=lambda connection: connection.scope["path"] == "/favicon.ico")
 
 
 @app.get("/")

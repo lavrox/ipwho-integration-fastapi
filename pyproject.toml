@@ -18,8 +18,11 @@ keywords = [
 classifiers = [
     "Framework :: FastAPI",
     "Programming Language :: Python :: 3",
+    "Typing :: Typed",
 ]
-dependencies = ["fastapi>=0.115"]
+# Starlette before 1.0.1 builds request.url from the Host header unchecked (GHSA-86qp-5c8j-p5mr);
+# FastAPI 0.133 is the first that accepts a fixed one.
+dependencies = ["fastapi>=0.133", "starlette>=1.0.1"]
 
 [project.urls]
 Homepage = "https://www.ipwho.org"

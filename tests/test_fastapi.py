@@ -4,6 +4,7 @@ no calls outside this machine."""
 import asyncio
 import dataclasses
 import http.client
+import importlib.util
 import json
 import os
 import threading
@@ -11,11 +12,13 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from pathlib import Path
 from unittest import mock
 
 import uvicorn
 from fastapi import APIRouter, Depends, FastAPI, WebSocket
 from fastapi.responses import RedirectResponse
+from starlette.requests import HTTPConnection
 
 from ipwho_fastapi import (
     CountryBlocked,
@@ -80,7 +83,8 @@ def serve(app, **config):
     def get(ip=None, path="/", headers=()):
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
         try:
-            connection.putrequest("GET", path)
+            own_host = any(name.lower() == "host" for name, _ in headers)
+            connection.putrequest("GET", path, skip_host=own_host)
             for value in [ip] if ip else []:
                 connection.putheader("X-Forwarded-For", value)
             for name, value in headers:
@@ -169,7 +173,7 @@ class LookupTest(unittest.TestCase):
             release.wait(5)
             return reply(200)
 
-        skip = lambda connection: connection.url.path == "/health"  # noqa: E731
+        skip = lambda connection: connection.scope["path"] == "/health"  # noqa: E731
         with site(FakeApi(stuck), skip=skip, timeout=5) as (api, get):
             with ThreadPoolExecutor(1) as pool:
                 waiting = pool.submit(get, "91.0.0.1")
@@ -240,7 +244,7 @@ class LookupTest(unittest.TestCase):
 
     def test_skip_makes_no_lookup(self):
         async def skip(connection):
-            return connection.url.path == "/health"
+            return connection.scope["path"] == "/health"
 
         with site(skip=skip) as (api, get):
             self.assertEqual(get("91.0.0.1", "/health").json()["error"], "skipped")
@@ -254,6 +258,37 @@ class LookupTest(unittest.TestCase):
             with site(get_ip=get_ip) as (api, get):
                 info = get(headers=[("CF-Connecting-IP", "91.0.0.9")]).json()
                 self.assertEqual(info["ip"], "91.0.0.9")
+
+
+HOSTILE_HOST = [("Host", "x/favicon.ico?")]
+
+
+class HostHeaderTest(unittest.TestCase):
+    """Starlette before 1.0.1 built connection.url from the Host header."""
+
+    def test_a_host_header_cannot_get_a_blocked_visitor_skipped(self):
+        for skip in (
+            lambda connection: connection.scope["path"] == "/favicon.ico",
+            lambda connection: connection.url.path == "/favicon.ico",  # safe from Starlette 1.0.1
+        ):
+            with site(skip=skip) as (api, get):
+                self.assertEqual(get("91.0.0.1", "/blocked", headers=HOSTILE_HOST).status, 403)
+
+    def test_the_example_skips_on_the_real_path(self):
+        path = Path(__file__).parent.parent / "example" / "app.py"
+        spec = importlib.util.spec_from_file_location("ipwho_example", path)
+        example = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(example)
+        (skip,) = [m.kwargs["skip"] for m in example.app.user_middleware]
+
+        def connection(path, host):
+            return HTTPConnection(
+                {"type": "http", "scheme": "http", "path": path, "query_string": b"",
+                 "headers": [(b"host", host)], "server": ("test", 80)}
+            )
+
+        self.assertTrue(skip(connection("/favicon.ico", b"test")))
+        self.assertFalse(skip(connection("/shop", b"x/favicon.ico?")))
 
 
 class ProxyTest(unittest.TestCase):
@@ -442,6 +477,20 @@ class CountryRuleTest(unittest.TestCase):
         self.assertEqual(ask([])[1]["text"], "DE")
         refused = ask([Depends(block_countries(["DE"]))])
         self.assertEqual([(m["type"], m.get("code")) for m in refused], [("websocket.close", 1008)])
+
+    def test_uvicorn_refuses_a_websocket_with_403_on_the_handshake(self):
+        app = make_app(FakeApi())
+
+        @app.websocket("/ws", dependencies=[Depends(block_countries(["DE"]))])
+        async def ws(websocket: WebSocket):
+            await websocket.accept()
+
+        upgrade = [
+            ("Connection", "Upgrade"), ("Upgrade", "websocket"), ("Sec-WebSocket-Version", "13"),
+            ("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="),
+        ]
+        with serve(app) as get:
+            self.assertEqual(get("91.0.0.1", "/ws", headers=upgrade).status, 403)
 
     def test_a_rule_or_dependency_without_the_middleware_is_an_error_not_a_silent_pass(self):
         app = FastAPI()

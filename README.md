@@ -2,7 +2,9 @@
 
 IP geolocation middleware for [FastAPI](https://fastapi.tiangolo.com), using the [IPWho.org](https://www.ipwho.org) IP geolocation API. Add one line and each request carries the visitor's country, currency, time zone and VPN and Tor flags. Block or allow countries with a dependency.
 
-No dependencies beyond FastAPI. Tested with FastAPI 0.115.0 on Python 3.10 and FastAPI 0.170 on Python 3.15, under Uvicorn. It needs the asyncio event loop (Uvicorn's), not Trio. Lookups never block the event loop.
+No dependencies beyond FastAPI and the Starlette it runs on. Tested with FastAPI 0.133.0 and Starlette 1.0.1 on Python 3.10, and FastAPI 0.170 on Python 3.15, under Uvicorn. It needs the asyncio event loop (Uvicorn's), not Trio. Lookups never block the event loop. The package ships type hints.
+
+It requires Starlette 1.0.1 or later: earlier versions build `request.url` from the `Host` header, which a visitor controls.
 
 ## Install
 
@@ -88,7 +90,7 @@ async def not_available(request, error):
     return RedirectResponse("/not-available", 302)
 ```
 
-The rules need the middleware; without it they raise rather than let anyone through. A refusal is marked `Cache-Control: private, no-store` (your own response keeps a `Cache-Control` header if it sets one). On a WebSocket route a refusal closes the connection with code 1008.
+The rules need the middleware; without it they raise rather than let anyone through. A refusal is marked `Cache-Control: private, no-store` (your own response keeps a `Cache-Control` header if it sets one). On a WebSocket route a refusal rejects the handshake: under Uvicorn the client gets HTTP 403.
 
 Dependencies don't run for `/docs`, `/openapi.json` or mounted apps such as `StaticFiles`, so country rules don't guard those. If a CDN or page cache answers without running your app, your rules don't run either, so don't let it cache the pages you guard.
 
@@ -132,7 +134,7 @@ The guide to [a visitor's real IP address](https://www.ipwho.org/guides/get-visi
 
 ## Lookups and caching
 
-Each new visitor address uses one lookup (IPv6 addresses in the same /64 share one). The answer is kept in memory for 24 hours, and requests that arrive together share one lookup. A restart empties the cache, and each process keeps its own. Bots have IP addresses too, so count their traffic when you choose a plan.
+Each new visitor address uses one lookup (IPv6 addresses in the same /64 share one). The answer is kept in memory for 24 hours, and requests that arrive together share one lookup. At most 100 calls to the API can be in progress in one process: if that many are stuck (a DNS fault, say), further new addresses get `network_error` without a call until one returns. A restart empties the cache, and each process keeps its own. Bots have IP addresses too, so count their traffic when you choose a plan.
 
 ## Options
 
@@ -145,9 +147,15 @@ Keyword arguments of `app.add_middleware(IPWhoMiddleware, ...)`.
 | `cache_ttl` | `86400` | How long an answer is kept, in seconds. |
 | `max_entries` | `10000` | Most addresses kept in memory. |
 | `get_ip(connection)` | `connection.client.host` | Where the visitor's address comes from. May be async. |
-| `skip(connection)` | none | Return true to make no lookup. Country rules then treat the country as unknown. May be async. |
-| `on_error(error)` | logs a warning | Has `error.code` and `error.status`. A plain function; for failed lookups it runs outside the event loop. |
+| `skip(connection)` | none | Return true to make no lookup. Country rules then treat the country as unknown. May be async. To decide by path, see below. |
+| `on_error(error)` | logs a warning | Has `error.code` and `error.status`. A plain function; for a failed call to the API it runs outside the event loop. |
 | `transport(url, headers, timeout)` | standard library HTTPS | A plain function returning `(status, body)`. For tests or an outbound proxy. It must not follow redirects. |
+
+In `skip` and `get_ip`, read the path from `connection.scope["path"]`, not `connection.url`: the URL is built partly from the `Host` header a visitor sends.
+
+```python
+app.add_middleware(IPWhoMiddleware, skip=lambda conn: conn.scope["path"] == "/health")
+```
 
 The built-in transport does not read the `HTTPS_PROXY` environment variable.
 

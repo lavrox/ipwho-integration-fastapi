@@ -6,12 +6,12 @@ Notes for maintainers. To use the package, see the [README](README.md).
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install -e . uvicorn
+pip install -e . uvicorn websockets
 python -m unittest                # a real FastAPI app under Uvicorn, against a stand-in API
-bash scripts/check_package.sh     # builds the package and installs the wheel (needs network for pip)
+bash scripts/check_package.sh     # builds, installs the wheel and type-checks it with mypy (needs network for pip)
 ```
 
-CI (`.github/workflows/ci.yml`) runs both on every pull request, the tests on Python 3.10 with FastAPI 0.115.0 and on Python 3.15 with FastAPI 0.170. It has no API key and makes no calls to api.ipwho.org.
+CI (`.github/workflows/ci.yml`) runs both on every pull request, the tests on Python 3.10 with the oldest supported FastAPI (0.133.0) and Starlette (1.0.1) and on Python 3.15 with FastAPI 0.170. It has no API key and makes no calls to api.ipwho.org.
 
 `tests/reply-91.0.0.1.json` is a reply captured from the live API.
 
