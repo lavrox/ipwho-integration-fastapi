@@ -500,6 +500,13 @@ class SetupTest(unittest.TestCase):
             with self.subTest(name=name, value=value):
                 self.assert_startup_fails(name, **{name: value})
 
+    def test_async_on_error_and_transport_are_refused(self):
+        async def never(*args):
+            return None
+
+        for name in ("on_error", "transport"):
+            self.assert_startup_fails("plain function", **{name: never})
+
     def test_bad_country_rules(self):
         for call, message in (
             (lambda: block_countries("DE"), "list"),

@@ -7,6 +7,7 @@ API reference: https://www.ipwho.org/docs
 import copy
 import dataclasses
 import http.client
+import inspect
 import ipaddress
 import json
 import logging
@@ -226,8 +227,8 @@ class Client:
         if max_entries < 1:
             raise ValueError("ipwho: max_entries must be a whole number of at least 1")
         for name, value in (("on_error", on_error), ("transport", transport)):
-            if value is not None and not callable(value):
-                raise TypeError(f"ipwho: {name} must be a function")
+            if value is not None and (not callable(value) or inspect.iscoroutinefunction(value)):
+                raise TypeError(f"ipwho: {name} must be a plain function")
 
         self._headers = {"X-API-Key": api_key, "User-Agent": user_agent}
         self.timeout = timeout
